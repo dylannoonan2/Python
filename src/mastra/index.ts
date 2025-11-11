@@ -8,9 +8,9 @@ import { NonRetriableError } from "inngest";
 import { z } from "zod";
 
 import { sharedPostgresStorage } from "./storage";
-import { inngest, inngestServe } from "./inngest";
-import { exampleWorkflow } from "./workflows/exampleWorkflow"; // Replace with your own workflow
-import { exampleAgent } from "./agents/exampleAgent"; // Replace with your own agent
+import { inngest, inngestServe, registerCronWorkflow } from "./inngest";
+import { bookingWorkflow } from "./workflows/bookingWorkflow";
+import { bookingAgent } from "./agents/bookingAgent";
 
 class ProductionPinoLogger extends MastraLogger {
   protected logger: pino.Logger;
@@ -56,9 +56,13 @@ class ProductionPinoLogger extends MastraLogger {
 export const mastra = new Mastra({
   storage: sharedPostgresStorage,
   // Register your workflows here
-  workflows: {},
+  workflows: {
+    bookingWorkflow,
+  },
   // Register your agents here
-  agents: {},
+  agents: {
+    bookingAgent,
+  },
   mcpServers: {
     allTools: new MCPServer({
       name: "allTools",
@@ -237,3 +241,7 @@ if (Object.keys(mastra.getAgents()).length > 1) {
     "More than 1 agents found. Currently, more than 1 agents are not supported in the UI, since doing so will cause app state to be inconsistent.",
   );
 }
+
+// Register cron-triggered workflow
+// Runs at 6:00 AM on Monday, Wednesday, and Friday to book classes one week in advance
+registerCronWorkflow("0 6 * * 1,3,5", bookingWorkflow);

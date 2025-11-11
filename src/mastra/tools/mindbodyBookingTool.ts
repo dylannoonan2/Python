@@ -76,45 +76,74 @@ export const mindbodyBookingTool = createTool({
 
       logger?.info("🏢 [mindbodyBookingTool] Selecting studio from results");
       
-      const studioLink = await page.waitForSelector('a[href*="north"], a:has-text("North Studio")', {
-        timeout: 10000,
-      });
-      await studioLink?.click();
+      await page.waitForSelector('a', { timeout: 10000 });
+      const links = await page.$$('a');
+      for (const link of links) {
+        const text = await page.evaluate(el => el.textContent, link);
+        const href = await page.evaluate(el => el.getAttribute('href'), link);
+        if ((text && text.includes('North Studio')) || (href && href.includes('north'))) {
+          await link.click();
+          break;
+        }
+      }
 
       await page.waitForNavigation({ waitUntil: "networkidle2", timeout: 30000 });
 
       logger?.info("🔑 [mindbodyBookingTool] Attempting login");
       
-      const loginButton = await page.waitForSelector('button:has-text("Sign In"), a:has-text("Sign In"), button:has-text("Log In")', {
+      const loginButton = await page.waitForSelector('button, a', {
         timeout: 10000,
       });
-      await loginButton?.click();
+      const buttons = await page.$$('button, a');
+      for (const button of buttons) {
+        const text = await page.evaluate(el => el.textContent, button);
+        if (text && (text.includes('Sign In') || text.includes('Log In'))) {
+          await button.click();
+          break;
+        }
+      }
 
       await page.waitForSelector('input[type="email"], input[name="email"]', {
         timeout: 10000,
       });
 
-      const disconnectButton = await page.$('button:has-text("Disconnect"), a:has-text("disconnect")');
-      if (disconnectButton) {
-        logger?.info("🔓 [mindbodyBookingTool] Bypassing Google sign-in");
-        await disconnectButton.click();
-        await new Promise(resolve => setTimeout(resolve, 1000));
+      const allButtons = await page.$$('button, a');
+      for (const btn of allButtons) {
+        const text = await page.evaluate(el => el.textContent, btn);
+        if (text && text.toLowerCase().includes('disconnect')) {
+          logger?.info("🔓 [mindbodyBookingTool] Bypassing Google sign-in");
+          await btn.click();
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          break;
+        }
       }
 
       await page.type('input[type="email"], input[name="email"]', context.email);
       await page.type('input[type="password"], input[name="password"]', context.password);
 
-      const submitButton = await page.waitForSelector('button[type="submit"], button:has-text("Sign In"), button:has-text("Log In")');
-      await submitButton?.click();
+      await page.waitForSelector('button[type="submit"], button', { timeout: 10000 });
+      const submitButtons = await page.$$('button[type="submit"], button');
+      for (const btn of submitButtons) {
+        const text = await page.evaluate(el => el.textContent, btn);
+        if (text && (text.includes('Sign In') || text.includes('Log In'))) {
+          await btn.click();
+          break;
+        }
+      }
 
       await page.waitForNavigation({ waitUntil: "networkidle2", timeout: 30000 });
 
       logger?.info("📚 [mindbodyBookingTool] Navigating to class schedule");
       
-      const classesLink = await page.waitForSelector('a:has-text("Classes"), a:has-text("Schedule")', {
-        timeout: 10000,
-      });
-      await classesLink?.click();
+      await page.waitForSelector('a', { timeout: 10000 });
+      const allLinks = await page.$$('a');
+      for (const link of allLinks) {
+        const text = await page.evaluate(el => el.textContent, link);
+        if (text && (text.includes('Classes') || text.includes('Schedule'))) {
+          await link.click();
+          break;
+        }
+      }
 
       await new Promise(resolve => setTimeout(resolve, 2000));
 
@@ -123,10 +152,17 @@ export const mindbodyBookingTool = createTool({
         targetTime: "9:30 AM",
       });
 
-      const reformerClass = await page.waitForSelector(
-        `div:has-text("Reformer Pilates"):has-text("9:30"), div:has-text("Reformer"):has-text("9:30")`,
-        { timeout: 15000 }
-      );
+      await page.waitForSelector('div', { timeout: 15000 });
+      const allDivs = await page.$$('div');
+      let reformerClass = null;
+      
+      for (const div of allDivs) {
+        const text = await page.evaluate(el => el.textContent, div);
+        if (text && (text.includes('Reformer Pilates') || text.includes('Reformer')) && text.includes('9:30')) {
+          reformerClass = div;
+          break;
+        }
+      }
 
       if (!reformerClass) {
         throw new Error("Could not find Reformer Pilates class at 9:30 AM");
@@ -134,7 +170,16 @@ export const mindbodyBookingTool = createTool({
 
       logger?.info("✅ [mindbodyBookingTool] Found target class, attempting to book");
 
-      const bookButton = await reformerClass.$('button:has-text("Book"), button:has-text("Reserve"), a:has-text("Book")');
+      const bookButtons = await reformerClass.$$('button, a');
+      let bookButton = null;
+      for (const btn of bookButtons) {
+        const text = await page.evaluate(el => el.textContent, btn);
+        if (text && (text.includes('Book') || text.includes('Reserve'))) {
+          bookButton = btn;
+          break;
+        }
+      }
+      
       if (!bookButton) {
         throw new Error("Could not find booking button for target class");
       }
@@ -142,19 +187,26 @@ export const mindbodyBookingTool = createTool({
       await bookButton.click();
       await new Promise(resolve => setTimeout(resolve, 2000));
 
-      const confirmButton = await page.$('button:has-text("Confirm"), button:has-text("Complete Booking")');
-      if (confirmButton) {
-        await confirmButton.click();
-        await new Promise(resolve => setTimeout(resolve, 2000));
+      const confirmButtons = await page.$$('button');
+      for (const btn of confirmButtons) {
+        const text = await page.evaluate(el => el.textContent, btn);
+        if (text && (text.includes('Confirm') || text.includes('Complete Booking'))) {
+          await btn.click();
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          break;
+        }
       }
 
       logger?.info("💳 [mindbodyBookingTool] Checking remaining credits");
 
       let creditsRemaining = "Unknown";
-      const creditsElement = await page.$('span:has-text("credits"), div:has-text("credits remaining")');
-      if (creditsElement) {
-        const creditsText = await page.evaluate(el => el.textContent, creditsElement);
-        creditsRemaining = creditsText || "Unknown";
+      const allElements = await page.$$('span, div');
+      for (const el of allElements) {
+        const text = await page.evaluate(elem => elem.textContent, el);
+        if (text && (text.includes('credits') || text.includes('credits remaining'))) {
+          creditsRemaining = text;
+          break;
+        }
       }
 
       logger?.info("✅ [mindbodyBookingTool] Booking completed successfully", {

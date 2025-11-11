@@ -64,17 +64,46 @@ const executeBooking = createStep({
 
     logger?.info("🤖 [bookingWorkflow] Calling booking agent");
 
-    const response = await bookingAgent.generateLegacy([
-      { role: "user", content: prompt },
-    ]);
+    try {
+      const response = await bookingAgent.generateLegacy([
+        { role: "user", content: prompt },
+      ]);
 
-    logger?.info("✅ [bookingWorkflow] Agent execution complete");
+      logger?.info("✅ [bookingWorkflow] Agent execution complete", {
+        responseLength: response.text.length,
+      });
 
-    return {
-      bookingComplete: true,
-      agentResponse: response.text,
-      summary: `Booking automation completed. Agent response: ${response.text.substring(0, 200)}...`,
-    };
+      // Check if the response indicates success by looking for key phrases
+      const responseText = response.text.toLowerCase();
+      const isSuccess = responseText.includes('successfully booked') || 
+                        responseText.includes('booking confirmed') ||
+                        responseText.includes('class booked');
+
+      if (!isSuccess) {
+        logger?.warn("⚠️ [bookingWorkflow] Agent response suggests booking may have failed", {
+          response: response.text,
+        });
+      }
+
+      return {
+        bookingComplete: isSuccess,
+        agentResponse: response.text,
+        summary: isSuccess 
+          ? `Booking automation completed successfully. Agent response: ${response.text.substring(0, 200)}...`
+          : `Booking automation completed with warnings. Agent response: ${response.text.substring(0, 200)}...`,
+      };
+    } catch (error: any) {
+      logger?.error("❌ [bookingWorkflow] Agent execution failed", {
+        error: error.message,
+        stack: error.stack,
+      });
+
+      return {
+        bookingComplete: false,
+        agentResponse: `Error: ${error.message}`,
+        summary: `Booking automation failed: ${error.message}`,
+      };
+    }
   },
 });
 

@@ -39,6 +39,4 @@ export const bookingAgent = new Agent({
     mindbodyBookingTool,
     emailNotificationTool 
   },
-
-  maxSteps: 10,
 });
